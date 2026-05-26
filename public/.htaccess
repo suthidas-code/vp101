@@ -1,0 +1,15 @@
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+  
+  # If it's the index.html file, stop rewriting
+  RewriteRule ^index\.html$ - [L]
+  
+  # If the requested file or directory exists, serve it
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteCond %{REQUEST_FILENAME} !-l
+  
+  # Otherwise, route everything to index.html (React Router)
+  RewriteRule . /index.html [L]
+</IfModule>
