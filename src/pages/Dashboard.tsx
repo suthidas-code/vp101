@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { fetchWorksheets, deleteWorksheet } from '../lib/api';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Edit, Trash2, ExternalLink, Eye } from 'lucide-react';
+import { Search, Edit, Trash2, ExternalLink, Eye, ArrowUpDown } from 'lucide-react';
 
 export default function Dashboard() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterGroup, setFilterGroup] = useState('');
+  const [sortOrder, setSortOrder] = useState('newest');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
@@ -44,14 +45,41 @@ export default function Dashboard() {
     return matchSearch && matchGroup;
   });
 
-  // Reset to first page when search or filter changes
+  // Reset to first page when search, filter, or sort changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, filterGroup]);
+  }, [searchTerm, filterGroup, sortOrder]);
 
-  const totalPages = Math.ceil(filteredData.length / itemsPerPage);
+  // Sort data by DateAdded
+  const sortedData = [...filteredData].sort((a, b) => {
+    const dateA = new Date(a.DateAdded || 0).getTime();
+    const dateB = new Date(b.DateAdded || 0).getTime();
+    return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+  });
+
+  const totalPages = Math.ceil(sortedData.length / itemsPerPage);
   const startIndex = (currentPage - 1) * itemsPerPage;
-  const currentData = filteredData.slice(startIndex, startIndex + itemsPerPage);
+  const currentData = sortedData.slice(startIndex, startIndex + itemsPerPage);
+
+  // Generate page numbers with ellipsis
+  const getPageNumbers = () => {
+    const pages = [];
+    const maxVisible = 5;
+    if (totalPages <= maxVisible + 2) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      let start = Math.max(2, currentPage - 1);
+      let end = Math.min(totalPages - 1, currentPage + 1);
+      if (currentPage <= 3) { start = 2; end = Math.min(maxVisible, totalPages - 1); }
+      if (currentPage >= totalPages - 2) { start = Math.max(2, totalPages - maxVisible + 1); end = totalPages - 1; }
+      if (start > 2) pages.push('...');
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (end < totalPages - 1) pages.push('...');
+      pages.push(totalPages);
+    }
+    return pages;
+  };
 
   const getThumbnailUrl = (url) => {
     if (!url) return '';
@@ -129,6 +157,14 @@ export default function Dashboard() {
             {skillGroups.map(sg => (
               <option key={sg} value={sg}>{sg}</option>
             ))}
+          </select>
+          <select
+            className="border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value)}
+          >
+            <option value="newest">ใหม่ → เก่า</option>
+            <option value="oldest">เก่า → ใหม่</option>
           </select>
         </div>
 
@@ -237,27 +273,44 @@ export default function Dashboard() {
         {!loading && totalPages > 1 && (
           <div className="flex flex-col sm:flex-row items-center justify-between mt-6 px-2 gap-4">
             <div className="text-sm text-gray-500">
-              แสดงหน้า <span className="font-semibold text-gray-900">{currentPage}</span> จาก <span className="font-semibold text-gray-900">{totalPages}</span> (รวม {filteredData.length} รายการ)
+              แสดงหน้า <span className="font-semibold text-gray-900">{currentPage}</span> จาก <span className="font-semibold text-gray-900">{totalPages}</span> (รวม {sortedData.length} รายการ)
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-1">
               <button
                 onClick={() => setCurrentPage(1)}
                 disabled={currentPage === 1}
-                className="px-3 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 cursor-pointer"
+                className="px-3 py-2 rounded-lg border text-sm font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed hover:bg-gray-50 cursor-pointer"
               >
                 หน้าแรกสุด
               </button>
               <button
                 onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                 disabled={currentPage === 1}
-                className="px-4 py-2 rounded-lg bg-indigo-50 text-indigo-700 text-sm font-bold hover:bg-indigo-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm hover:shadow"
+                className="px-3 py-2 rounded-lg bg-indigo-50 text-indigo-700 text-sm font-bold hover:bg-indigo-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 BACK
               </button>
+              {getPageNumbers().map((page, idx) => (
+                page === '...' ? (
+                  <span key={`ellipsis-${idx}`} className="px-2 py-2 text-gray-400 text-sm">...</span>
+                ) : (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`w-9 h-9 rounded-lg text-sm font-bold transition-all duration-200 cursor-pointer ${
+                      currentPage === page
+                        ? 'bg-indigo-600 text-white shadow-md scale-105'
+                        : 'bg-gray-50 text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 border border-gray-200 hover:border-indigo-200'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              ))}
               <button
                 onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
                 disabled={currentPage === totalPages}
-                className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-md hover:shadow-lg"
+                className="px-3 py-2 rounded-lg bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-md hover:shadow-lg"
               >
                 NEXT
               </button>
